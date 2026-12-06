@@ -1,0 +1,673 @@
+{
+  "name": "LeadFlow - Smart Lead Management & Follow-up",
+  "nodes": [
+    {
+      "parameters": {
+        "path": "leadflow-enquiry",
+        "formTitle": "Get a Free Consultation",
+        "formDescription": "Tell us what you need. Our team will review your enquiry and get in touch.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Full Name",
+              "placeholder": "e.g. Rahul Sharma",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Phone Number (10-digit Indian mobile)",
+              "placeholder": "e.g. 9876543210",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Email Address",
+              "fieldType": "email",
+              "placeholder": "you@example.com",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Service Required",
+              "fieldType": "dropdown",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Website Development"
+                  },
+                  {
+                    "option": "Mobile App Development"
+                  },
+                  {
+                    "option": "Digital Marketing"
+                  },
+                  {
+                    "option": "SEO Services"
+                  },
+                  {
+                    "option": "Other"
+                  }
+                ]
+              },
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Estimated Budget",
+              "fieldType": "dropdown",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Below ₹10,000"
+                  },
+                  {
+                    "option": "₹10,000–₹19,999"
+                  },
+                  {
+                    "option": "₹20,000–₹49,999"
+                  },
+                  {
+                    "option": "₹50,000 or more"
+                  }
+                ]
+              },
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Required Timeline",
+              "fieldType": "dropdown",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Within 7 days"
+                  },
+                  {
+                    "option": "Within 30 days"
+                  },
+                  {
+                    "option": "Later"
+                  },
+                  {
+                    "option": "Just researching"
+                  }
+                ]
+              },
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Describe Your Requirement",
+              "fieldType": "textarea",
+              "placeholder": "Tell us a little about what you need...",
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {
+          "appendAttribution": false,
+          "ignoreBots": true,
+          "useWorkflowTimezone": true
+        }
+      },
+      "id": "18c006bc-f394-4de8-8e33-c49e4603a009",
+      "name": "Enquiry Form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.1,
+      "position": [
+        -48,
+        464
+      ],
+      "notesInFlow": true,
+      "webhookId": "651addc1-becc-472c-b32f-584aff5e2f52",
+      "notes": "The form runs inside this n8n instance. For public customers, n8n must be reachable from the internet via a properly secured public deployment. Keep the PC and n8n running during local tests."
+    },
+    {
+      "parameters": {
+        "jsCode": "const data = $input.first().json;\n\n// Helper to safely read fields even if label text varies slightly\nfunction getField(obj, exactKeys, fallbackKeyword) {\n  for (const key of exactKeys) {\n    if (obj[key] !== undefined && obj[key] !== null) {\n      return obj[key];\n    }\n  }\n  if (fallbackKeyword) {\n    const matchedKey = Object.keys(obj).find((k) =>\n      k.toLowerCase().includes(fallbackKeyword.toLowerCase())\n    );\n    if (matchedKey) {\n      return obj[matchedKey];\n    }\n  }\n  return \"\";\n}\n\n// Normalize form fields using Enquiry Form keys\nconst fullName = String(\n  getField(data, [\"Full Name\", \"full_name\"], \"name\")\n)\n  .trim()\n  .replace(/\\s+/g, \" \");\n\nlet phone = String(\n  getField(\n    data,\n    [\"Phone Number (10-digit Indian Number)\", \"Phone Number\", \"phone\"],\n    \"phone\"\n  )\n).replace(/\\D/g, \"\");\n\n// Normalize Indian mobile numbers with leading '0' or country code '91'\nif (phone.length === 11 && phone.startsWith(\"0\")) {\n  phone = phone.slice(1);\n} else if (phone.length === 12 && phone.startsWith(\"91\")) {\n  phone = phone.slice(2);\n}\n\nconst email = String(\n  getField(data, [\"Email Address\", \"Email\", \"email\"], \"email\")\n)\n  .trim()\n  .toLowerCase();\n\nconst service = String(\n  getField(data, [\"Service Required\", \"Service\", \"service\"], \"service\")\n).trim();\n\nconst budgetRange = String(\n  getField(data, [\"Estimated Budget\", \"Budget\", \"budget_range\"], \"budget\")\n).trim();\n\nconst timeline = String(\n  getField(data, [\"Required Timeline\", \"Timeline\", \"timeline\"], \"timeline\")\n).trim();\n\nconst message = String(\n  getField(\n    data,\n    [\"Describe Your Requirement\", \"Requirement\", \"Message\", \"message\"],\n    \"requirement\"\n  )\n).trim();\n\n// Basic validation for Indian mobile numbers and email addresses\nconst phoneValid = /^[6-9]\\d{9}$/.test(phone);\nconst emailValid = /^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email);\nconst contactValid = phoneValid && emailValid;\n\n// Budget score (business rules; not an AI prediction)\nlet budgetPoints = 0;\nif (budgetRange.includes(\"50,000\") || budgetRange.includes(\"50000\")) {\n  budgetPoints = 40;\n} else if (budgetRange.includes(\"20,000\") || budgetRange.includes(\"20000\")) {\n  budgetPoints = 30;\n} else if (budgetRange.includes(\"10,000\") || budgetRange.includes(\"10000\")) {\n  budgetPoints = 20;\n} else {\n  budgetPoints = 10;\n}\n\n// Urgency score\nlet timelinePoints = 0;\nif (timeline === \"Within 7 days\") {\n  timelinePoints = 30;\n} else if (timeline === \"Within 30 days\") {\n  timelinePoints = 20;\n} else if (timeline === \"Later\") {\n  timelinePoints = 10;\n} else {\n  timelinePoints = 5;\n}\n\n// Score only valid contacts\nlet score = 0;\nif (contactValid) {\n  score = Math.min(\n    100,\n    budgetPoints + timelinePoints + 20 + (message.length >= 20 ? 20 : 0)\n  );\n}\n\nlet priority = \"Needs Review\";\nif (contactValid) {\n  if (score >= 75) priority = \"High\";\n  else if (score >= 50) priority = \"Medium\";\n  else priority = \"Low\";\n}\n\n// Timestamp + random suffix gives each demo lead a practical unique ID\nconst leadId = `LD-${Date.now()}-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;\n\nreturn [\n  {\n    json: {\n      lead_id: leadId,\n      submitted_at: new Date().toISOString(),\n      full_name: fullName,\n      phone,\n      email,\n      service,\n      budget_range: budgetRange,\n      timeline,\n      message,\n      phone_valid: phoneValid,\n      email_valid: emailValid,\n      contact_valid: contactValid,\n      lead_score: score,\n      lead_priority: priority,\n      status: contactValid ? \"New\" : \"Needs Review\",\n    },\n  },\n];"
+      },
+      "id": "6e851760-194d-48c6-a4cb-75b43078fdab",
+      "name": "Normalize & Score",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        192,
+        464
+      ],
+      "notesInFlow": true,
+      "notes": "Cleans the form values, validates contact details, calculates a transparent rule-based score, and sets the initial lead status."
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/1EB80YXNwfg0o17ToEh5BErWD7lsyhyLzACcBoqtYY2Q/edit",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Leads",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "lead_id": "={{ $json.lead_id }}",
+            "submitted_at": "={{ $json.submitted_at }}",
+            "full_name": "={{ $json.full_name }}",
+            "phone": "={{ $json.phone }}",
+            "email": "={{ $json.email }}",
+            "service": "={{ $json.service }}",
+            "budget_range": "={{ $json.budget_range }}",
+            "timeline": "={{ $json.timeline }}",
+            "message": "={{ $json.message }}",
+            "phone_valid": "={{ $json.phone_valid }}",
+            "email_valid": "={{ $json.email_valid }}",
+            "contact_valid": "={{ $json.contact_valid }}",
+            "lead_score": "={{ $json.lead_score }}",
+            "lead_priority": "={{ $json.lead_priority }}",
+            "status": "={{ $json.status }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "lead_id",
+              "displayName": "lead_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "submitted_at",
+              "displayName": "submitted_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "full_name",
+              "displayName": "full_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "phone",
+              "displayName": "phone",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "email",
+              "displayName": "email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "service",
+              "displayName": "service",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "budget_range",
+              "displayName": "budget_range",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "timeline",
+              "displayName": "timeline",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "message",
+              "displayName": "message",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "phone_valid",
+              "displayName": "phone_valid",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "email_valid",
+              "displayName": "email_valid",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "contact_valid",
+              "displayName": "contact_valid",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "lead_score",
+              "displayName": "lead_score",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "lead_priority",
+              "displayName": "lead_priority",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "status",
+              "displayName": "status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {
+          "useAppend": false
+        }
+      },
+      "id": "404e3975-7bd3-4751-9ad6-937afbbba8e7",
+      "name": "Append Lead to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        448,
+        464
+      ],
+      "notesInFlow": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "sddgDcjuYnbdO4et",
+          "name": "Google Sheets account 2"
+        }
+      },
+      "notes": "Before running: replace REPLACE_WITH_GOOGLE_SHEET_ID with your spreadsheet ID, connect Google Sheets OAuth2, and ensure the Leads tab has the 15 matching column headings."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "279a4970-a3a3-4221-a339-f9864423fc41",
+              "leftValue": "={{ $json.contact_valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "ee76b23c-e452-46b7-be7f-65c9a435299b",
+      "name": "Check Contact Validity",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        720,
+        464
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "1278674355",
+        "text": "={{ 'NEW CUSTOMER ENQUIRY\\n\\nName: ' + $('Normalize & Score').item.json.full_name + '\\nPhone: ' + $('Normalize & Score').item.json.phone + '\\nEmail: ' + $('Normalize & Score').item.json.email + '\\nService: ' + $('Normalize & Score').item.json.service + '\\nBudget: ' + $('Normalize & Score').item.json.budget_range + '\\nTimeline: ' + $('Normalize & Score').item.json.timeline + '\\nLead Score: ' + $('Normalize & Score').item.json.lead_score + '/100' + '\\nPriority: ' + $('Normalize & Score').item.json.lead_priority + '\\nLead ID: ' + $('Normalize & Score').item.json.lead_id }}",
+        "additionalFields": {}
+      },
+      "id": "076220a1-f958-42c8-bd40-9d2b00dc0d96",
+      "name": "Telegram - New Lead Alert",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        992,
+        304
+      ],
+      "notesInFlow": true,
+      "webhookId": "7541d0ff-ed95-4b43-90c2-2a9a686cd6ad",
+      "credentials": {
+        "telegramApi": {
+          "id": "dTHDcZXZiCvwNzf6",
+          "name": "Telegram account"
+        }
+      },
+      "notes": "Select your Telegram API credential and replace the chat ID placeholder. Start a chat with your bot first."
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('Normalize & Score').item.json.email }}",
+        "subject": "We received your enquiry!",
+        "emailType": "text",
+        "message": "={{ 'Hi ' + $('Normalize & Score').item.json.full_name + ',\\n\\nThank you for contacting us. We have successfully received your enquiry regarding ' + $('Normalize & Score').item.json.service + '.\\n\\nOur team will review your requirements and get in touch with you shortly.\\n\\nThank you,\\nLeadFlow Team' }}",
+        "options": {
+          "appendAttribution": false
+        }
+      },
+      "id": "3005bf34-e49a-4021-9560-44344c7a5bf4",
+      "name": "Gmail - Customer Confirmation",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1248,
+        304
+      ],
+      "notesInFlow": true,
+      "webhookId": "9d2a0bbf-9add-4beb-b90f-2904259e1999",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "E0owIn9ca0hwQNoF",
+          "name": "Gmail account"
+        }
+      },
+      "notes": "Select your Gmail OAuth2 credential. Test with your own email address before sending confirmations to real customers."
+    },
+    {
+      "parameters": {
+        "amount": 1,
+        "unit": "minutes"
+      },
+      "id": "fbd433a9-907f-4bdd-bd59-fc93a47b4d5e",
+      "name": "Wait - 24 Hours",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1520,
+        304
+      ],
+      "notesInFlow": true,
+      "webhookId": "a07251fe-1ba6-4043-a53d-571697642cd8",
+      "notes": "For testing, temporarily change amount to 1 and unit to minutes. Restore 24 hours after testing."
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "https://docs.google.com/spreadsheets/d/1EB80YXNwfg0o17ToEh5BErWD7lsyhyLzACcBoqtYY2Q/edit",
+          "mode": "url"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Leads",
+          "mode": "name"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "lead_id",
+              "lookupValue": "={{ $('Normalize & Score').item.json.lead_id }}"
+            }
+          ]
+        },
+        "options": {
+          "returnFirstMatch": true
+        }
+      },
+      "id": "96880124-1521-471f-8d2c-822a1ad46c7b",
+      "name": "Read Latest Lead Status",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1776,
+        304
+      ],
+      "notesInFlow": true,
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "sddgDcjuYnbdO4et",
+          "name": "Google Sheets account 2"
+        }
+      },
+      "notes": "Uses the same Google Sheets OAuth credential and spreadsheet as the Append node. Reads the row matching this execution's lead_id."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "c0017086-094d-4f73-8d09-0702332eb1e3",
+              "leftValue": "={{ $json.status }}",
+              "rightValue": "New",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "c54c5ba0-b04e-40ef-8537-cfc7e09809d7",
+      "name": "Check Follow-up Status",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        2032,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "1278674355",
+        "text": "={{ 'CUSTOMER FOLLOW-UP REMINDER\\n\\nA lead is still marked New after 24 hours.\\n\\nCustomer: ' + $('Normalize & Score').item.json.full_name + '\\nPhone: ' + $('Normalize & Score').item.json.phone + '\\nService: ' + $('Normalize & Score').item.json.service + '\\nBudget: ' + $('Normalize & Score').item.json.budget_range + '\\nLead Score: ' + $('Normalize & Score').item.json.lead_score + '/100' + '\\nLead ID: ' + $('Normalize & Score').item.json.lead_id + '\\n\\nPlease contact the customer and update the status in Google Sheets.' }}",
+        "additionalFields": {
+          "appendAttribution": false
+        }
+      },
+      "id": "bd310d5e-bb49-4039-b6d6-5ea8d4c26d45",
+      "name": "Telegram - Follow-up Reminder",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        2320,
+        176
+      ],
+      "notesInFlow": true,
+      "webhookId": "344b9730-d31c-4748-97fd-0646668f5597",
+      "credentials": {
+        "telegramApi": {
+          "id": "dTHDcZXZiCvwNzf6",
+          "name": "Telegram account"
+        }
+      },
+      "notes": "Only runs if the matching Google Sheets row still has status = New. The owner must manually change status to Contacted when follow-up is completed."
+    },
+    {
+      "parameters": {
+        "chatId": "1278674355",
+        "text": "={{ 'ENQUIRY NEEDS MANUAL REVIEW\\n\\nName: ' + $('Normalize & Score').item.json.full_name + '\\nPhone: ' + $('Normalize & Score').item.json.phone + '\\nEmail: ' + $('Normalize & Score').item.json.email + '\\nPhone valid: ' + $('Normalize & Score').item.json.phone_valid + '\\nEmail valid: ' + $('Normalize & Score').item.json.email_valid + '\\nLead ID: ' + $('Normalize & Score').item.json.lead_id + '\\n\\nPlease verify the contact details before contacting this customer.' }}",
+        "additionalFields": {}
+      },
+      "id": "28651c64-8df2-43f3-bcdc-a25c7f13c2ed",
+      "name": "Telegram - Invalid Lead Alert",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        992,
+        656
+      ],
+      "notesInFlow": true,
+      "webhookId": "739d88a3-d24e-4dc1-b637-44eaa93f42a5",
+      "credentials": {
+        "telegramApi": {
+          "id": "dTHDcZXZiCvwNzf6",
+          "name": "Telegram account"
+        }
+      },
+      "notes": "Invalid contacts are saved in Google Sheets as Needs Review and do not receive an automated Gmail confirmation or 24-hour follow-up."
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Enquiry Form": {
+      "main": [
+        [
+          {
+            "node": "Normalize & Score",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize & Score": {
+      "main": [
+        [
+          {
+            "node": "Append Lead to Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append Lead to Google Sheets": {
+      "main": [
+        [
+          {
+            "node": "Check Contact Validity",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Contact Validity": {
+      "main": [
+        [
+          {
+            "node": "Telegram - New Lead Alert",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Gmail - Customer Confirmation",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Telegram - Invalid Lead Alert",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gmail - Customer Confirmation": {
+      "main": [
+        [
+          {
+            "node": "Wait",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait - 24 Hours": {
+      "main": [
+        [
+          {
+            "node": "Read Latest Lead Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Latest Lead Status": {
+      "main": [
+        [
+          {
+            "node": "Check Follow-up Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Follow-up Status": {
+      "main": [
+        [
+          {
+            "node": "Telegram - Follow-up Reminder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": true
+  },
+  "versionId": "37da8b76-c7ad-4fe9-8ebc-c15eddfddc50",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "67c62f337fcfb45a5271400bbc8a9a91673a2ba0a42804097f66eba50e5b4d60"
+  },
+  "nodeGroups": [],
+  "id": "mM8UhBnXos73Lc11",
+  "tags": []
+}
